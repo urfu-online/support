@@ -9,7 +9,15 @@ docker compose --profile examurfu up -d examurfu-bridge
 docker compose exec examurfu-bridge node -e "fetch('http://127.0.0.1:8080/health').then(r=>console.log(r.status))"
 ```
 
-The platform uses service.yml for Caddy. Apply the updated path route without stripping the prefix. Enforce per-IP limits at the edge. For standalone nginx use the following configuration instead. For host-level nginx publish 127.0.0.1:18080:8080 on the bridge and use http://127.0.0.1:18080 in proxy_pass.
+Keep service.yml domain-only. The deployed platform cannot parse type path. Preserve the existing VK handler. For manually managed Caddy, add this exact matcher in the existing help.openedu.urfu.ru site before the catch-all handler, preserving the request path.
+
+```caddyfile
+handle /bridges/examurfu/tickets {
+    reverse_proxy support-examurfu-bridge:8080
+}
+```
+
+Start only examurfu-bridge with --no-deps. Do not restart the whole stack. Validate the edge config and reload it through the existing deployment process. Enforce per-IP limits at the edge. For standalone nginx use the following configuration instead. For host-level nginx publish 127.0.0.1:18080:8080 on the bridge and use http://127.0.0.1:18080 in proxy_pass.
 
 Recreate the service after updating the mounted module. The health endpoint checks the process only. Keep port 8080 private. Example for nginx attached to platform_network, with the zone declared in http and the location inside the help.openedu.urfu.ru TLS server. Use the actual client IP when behind a trusted proxy. Tune for shared campus addresses.
 
