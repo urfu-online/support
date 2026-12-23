@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {bridge} from './server.mjs';
+import {bridge,ticket} from './server.mjs';
 test('intake with a fake Zammad',async t=>{
   let calls=0;
   const listen=server=>{
@@ -18,7 +18,7 @@ test('intake with a fake Zammad',async t=>{
     const data=JSON.parse(body);
     if(req.url==='/api/v1/tickets'){
       assert.equal(data.customer_id,'guess:a@example.org');
-      assert.deepEqual(data.article,{type:'web',sender:'Customer',internal:false,content_type:'text/plain',body:'help'});
+      assert.deepEqual(data.article,{type:'email',sender:'Customer',internal:false,from:'a@example.org',to:'courses.openedu@urfu.ru',reply_to:'a@example.org',subject:'ExamUrFU — поддержка',content_type:'text/plain',body:'help'});
       return res.end('{"id":"42","number":"78"}');
     }
     assert.equal(req.url,'/api/v1/ticket_articles');
@@ -52,4 +52,24 @@ test('403 is correlated without exposing upstream details',async t=>{
   await server.listeners('request')[0](req,{writeHead(code){status=code;return this;},end(){}});
   assert.equal(status,502);
   assert.deepEqual(log.mock.calls[0].arguments,['Zammad HTTP',403,'create_ticket','group=7','request_id=req-123','hint=token']);
+});
+
+test('incoming mail has one reply address and fixed server recipient',()=>{
+  const config={EXAMURFU_SUPPORT_EMAIL:'support@example.org',ZAMMAD_GROUP_ID:3};
+  const data={Email:'student+exam@example.org',Message:'test',Log:'',Diagnostics:'OS',
+    to:'other@example.org',cc:'other@example.org',sender:'Agent'};
+  const {request,note}=ticket(data,config);
+  assert.equal(request.customer_id,'guess:'+data.Email);
+  assert.equal(request.article.from,data.Email);
+  assert.equal(request.article.reply_to,data.Email);
+  assert.equal(request.article.to,config.EXAMURFU_SUPPORT_EMAIL);
+  assert.equal(request.article.sender,'Customer');
+  assert.equal(request.article.cc,undefined);
+  assert.equal(request.article.attachments,undefined);
+  assert.equal(note.internal,true);
+  for(const Email of ['a@example.org\r\nBcc:b@example.org','a@example.org,b@example.org',
+    'SUPPORT@example.org','Name <a@example.org>','a@example.org\0']){
+    assert.equal(ticket({...data,Email},config),undefined);
+  }
+  assert.throws(()=>bridge({...config,EXAMURFU_SUPPORT_EMAIL:'invalid'}),/SUPPORT_EMAIL/);
 });

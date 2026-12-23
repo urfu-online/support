@@ -5,9 +5,21 @@ const max = 7200000;
 const allowed = (s,n) => typeof s === 'string' && s.trim() && Buffer.byteLength(s)<=n && !s.includes('\0');
 const file = (filename, mime, data) => ({filename,'mime-type':mime,data:Buffer.from(data).toString('base64')});
 
+// All mail headers must be a single bare address. Never accept recipient overrides.
+function singleAddress(value) {
+  return allowed(value,254) && !/[\x00-\x20\x7f<>,;:"()\\]/u.test(value)
+    && /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/u.test(value);
+}
+function supportMailbox(config) {
+  const mailbox=config.EXAMURFU_SUPPORT_EMAIL ?? 'courses.openedu@urfu.ru';
+  if (!singleAddress(mailbox)) throw Error('Invalid EXAMURFU_SUPPORT_EMAIL');
+  return mailbox;
+}
+
 export function ticket(input, config) {
   const {Email, Message, Log, Diagnostics, Screenshot} = input ?? {};
-  if (!allowed(Email,254) || !/^[^\s<>,;@"\\]+@[^\s<>,;@"\\]+\.[^\s<>,;@"\\]+$/u.test(Email)
+  const mailbox=supportMailbox(config);
+  if (!singleAddress(Email) || Email.toLowerCase()===mailbox.toLowerCase()
       || !allowed(Message,16000) || !allowed(Diagnostics,1024)
       || typeof Log !== 'string' || Buffer.byteLength(Log)>24000) return;
   const attachments=[file('diagnostics.txt','text/plain',Diagnostics)];
@@ -23,7 +35,9 @@ export function ticket(input, config) {
   return {
     request: {title:'ExamUrFU — поддержка',group_id:Number(config.ZAMMAD_GROUP_ID),
       customer_id:'guess:'+Email,
-      article:{type:'web',sender:'Customer',internal:false,content_type:'text/plain',body:Message}},
+      article:{type:'email',sender:'Customer',internal:false,
+        from:Email,to:mailbox,reply_to:Email,subject:'ExamUrFU — поддержка',
+        content_type:'text/plain',body:Message}},
     note:{subject:'ExamUrFU — диагностика',type:'note',internal:true,content_type:'text/plain',
       body:'ExamUrFU · Диагностика. Почта указана пользователем без подтверждения.',attachments}
   };
@@ -48,6 +62,7 @@ async function logRejection(response, operation, group) {
 }
 
 export function bridge(config) {
+  supportMailbox(config);
   const base=new URL('/api/v1/tickets',config.ZAMMAD_URL);
   if (!config.ZAMMAD_TOKEN || !/^[1-9]\d*$/.test(config.ZAMMAD_GROUP_ID))
     throw Error('Configure Zammad token and group');

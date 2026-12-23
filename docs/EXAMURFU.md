@@ -40,7 +40,7 @@ Validate nginx configuration and reload after starting the container. A POST of 
 
 1. Enable the REST API token access under System > API. Issue a token for the dedicated agent with ticket.agent. Remove the obsolete EXAMURFU_CUSTOMER_ID.
 2. Connect the support mailbox under Channels > Email. Test outgoing SMTP and incoming mail. Select that email as the sending address under Manage > Groups for the group identified by EXAMURFU_GROUP_ID. Give operators permission to reply.
-3. POST /api/v1/tickets uses customer_id guess:<email> for native lookup or creation. The description becomes a public Customer web article. The address is self-reported. Do not treat it as verified identity. Review organization sharing and auto-response rules before launch.
+3. POST /api/v1/tickets uses customer_id guess:<email> for native lookup or creation. The description becomes a public Customer email article. The address is self-reported. Do not treat it as verified identity. Review organization sharing and auto-response rules before launch.
 4. A separate internal Agent note holds all attachments. If this fails, the bridge logs the ticket ID and returns 201 with AttachmentsSaved=false to prevent duplicate tickets. The agent shows a partial delivery warning. Check private_files in bridge logs. Only confirmed nonempty files on the internal article count as saved. A missing log flag means the submitted event timeline was empty.
 5. In staging submit twice with a fresh test address. Verify the same customer on both tickets, then test an existing address. Use a public email reply to the customer, verify the prefilled To, send, check delivery and threading. Internal notes do not send mail. No extra webhook is required. Existing technical-customer tickets need reassignment.
 
@@ -57,3 +57,9 @@ The generated support_help_openedu_urfu_ru.caddy can lose manual overrides. For 
 ```
 
 Preserve the full request paths. Keep the internal Zammad outbound webhook private. Back up outside conf.d, validate the entire active Caddyfile and reload gracefully. Confirm VK callback delivery and an HTTP 400 for empty ExamUrFU JSON. Persist this in the platform generator or a supported per-site import and test a regeneration. Changes in this repository alone cannot persist an external generated file.
+
+## Incoming email for one-click replies
+
+Set EXAMURFU_SUPPORT_EMAIL to the outgoing address assigned to the ticket group (default courses.openedu@urfu.ru). Recreate only the bridge with docker compose --profile examurfu up -d --no-deps --force-recreate examurfu-bridge. No Caddy or desktop changes are required for email routing.
+
+New tickets use email / Customer, with the supplied address in From and Reply-To. The address is self-declared, not authenticated by inbound SMTP. Only the server chooses To. Attachments remain on a private note. Check automatic reply triggers before rollout. Existing web articles stay unchanged. Test with a controlled mailbox, click Reply on the first article and verify To, outgoing From, delivery and threading. If Reply is missing, verify the group email channel, operator permissions and that the operator is distinct from the ticket customer.

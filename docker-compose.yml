@@ -51,6 +51,7 @@ services:
       ZAMMAD_URL: ${ZAMMAD_URL:-http://zammad-web:3000}
       ZAMMAD_TOKEN: ${EXAMURFU_ZAMMAD_TOKEN:-}
       ZAMMAD_GROUP_ID: ${EXAMURFU_GROUP_ID:-1}
+      EXAMURFU_SUPPORT_EMAIL: ${EXAMURFU_SUPPORT_EMAIL:-courses.openedu@urfu.ru}
     networks: [platform_network]
 
   # =============================================================================
