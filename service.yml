@@ -37,6 +37,11 @@ routing:
     path_prefix: /bridges/telegram
     internal_port: 8080
     container_name: support-telegram-bridge
+  - type: path
+    domain: help.openedu.urfu.ru
+    path_prefix: /bridges/examurfu/tickets
+    internal_port: 8080
+    container_name: support-examurfu-bridge
 
 health:
   enabled: true

@@ -37,6 +37,22 @@ x-zammad-common: &zammad-common
       max-file: "3"
 
 services:
+  examurfu-bridge:
+    profiles: ["examurfu"]
+    image: node:22-alpine
+    container_name: support-examurfu-bridge
+    restart: unless-stopped
+    user: node
+    read_only: true
+    volumes:
+      - ./bridges/examurfu/server.mjs:/app/server.mjs:ro
+    command: ["node", "/app/server.mjs"]
+    environment:
+      ZAMMAD_URL: ${ZAMMAD_URL:-http://zammad-web:3000}
+      ZAMMAD_TOKEN: ${EXAMURFU_ZAMMAD_TOKEN:-}
+      ZAMMAD_GROUP_ID: ${EXAMURFU_GROUP_ID:-1}
+    networks: [platform_network]
+
   # =============================================================================
   # Zammad Init - инициализация БД (миграции, создание таблиц)
   # Запускается один раз, завершается после выполнения
