@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {pathToFileURL} from 'node:url';
 
-const max = 7200000;
+const max = 18*1024*1024;
 const allowed = (s,n) => typeof s === 'string' && s.trim() && Buffer.byteLength(s)<=n && !s.includes('\0');
 const file = (filename, mime, data) => ({filename,'mime-type':mime,data:Buffer.from(data).toString('base64')});
 
@@ -16,14 +16,61 @@ function supportMailbox(config) {
   return mailbox;
 }
 
+// Accept the narrow ZIP layout emitted by Go archive/zip. Never extract uploads.
+function validArchive(data) {
+  if(typeof data!=='string') return false;
+  const b=Buffer.from(data,'base64');
+  if(b.length<22 || b.length>8*1024*1024 || b.toString('base64')!==data) return false;
+  const end=b.length-22;
+  if(b.readUInt32LE(end)!==0x06054b50 || b.readUInt16LE(end+20)!==0) return false;
+  const count=b.readUInt16LE(end+10);
+  if(count!==1 && count!==2) return false;
+  let pos=b.readUInt32LE(end+16), local=0;
+  const directory=pos;
+  for(const name of count===1?['diagnostics.txt']:['session.log','diagnostics.txt']){
+    if(pos+46+name.length>end || b.readUInt32LE(pos)!==0x02014b50 ||
+       b.readUInt32LE(pos+42)!==local || local+30+name.length>directory ||
+       b.readUInt32LE(local)!==0x04034b50) return false;
+    const size=b.readUInt32LE(pos+24);
+    if(!size || size>(name==='session.log'?128*1024*1024:4096)) return false;
+    for(const [offset,len,start] of [[pos,28,46],[local,26,30]]){
+      if(b.readUInt16LE(offset+len)!==name.length ||
+         b.toString('utf8',offset+start,offset+start+name.length)!==name ||
+         b.readUInt16LE(offset+len+2)!==0) return false;
+    }
+    if(b.readUInt16LE(local+6)!==8 || b.readUInt16LE(local+8)!==8 ||
+       b.readUInt16LE(pos+8)!==8 || b.readUInt16LE(pos+10)!==8) return false;
+    local+=30+name.length+b.readUInt32LE(pos+20);
+    if(local+16>directory || b.readUInt32LE(local)!==0x08074b50 ||
+       !b.subarray(local+4,local+16).equals(b.subarray(pos+16,pos+28))) return false;
+    local+=16;
+    pos+=46+name.length;
+  }
+  return local===directory && pos===end;
+}
+
 export function ticket(input, config) {
   const {Email, Message, Log, Diagnostics, Screenshot} = input ?? {};
   const mailbox=supportMailbox(config);
   if (!singleAddress(Email) || Email.toLowerCase()===mailbox.toLowerCase()
-      || !allowed(Message,16000) || !allowed(Diagnostics,1024)
-      || typeof Log !== 'string' || Buffer.byteLength(Log)>24000) return;
-  const attachments=[file('diagnostics.txt','text/plain',Diagnostics)];
-  if (Log) attachments.push(file('session.log','text/plain',Log));
+      || !allowed(Message,16000)) return;
+  const attachments=[];
+  if(input.Archive!=null){
+    if(input.SessionLog!=null || Log || Diagnostics || !validArchive(input.Archive)) return;
+    attachments.push({filename:'ExamUrFU-diagnostics.zip','mime-type':'application/zip',data:input.Archive});
+  } else {
+    // Older releases send separate attachments.
+    if(!allowed(Diagnostics,1024) || typeof Log!=='string' || Buffer.byteLength(Log)>24000) return;
+    attachments.push(file('diagnostics.txt','text/plain',Diagnostics));
+    if (input.SessionLog!=null) {
+      if (Log || typeof input.SessionLog!=='string' || (input.LogCompressed!=null && typeof input.LogCompressed!=='boolean')) return;
+      const bytes=Buffer.from(input.SessionLog,'base64');
+      if (!bytes.length || bytes.length>8*1024*1024 || bytes.toString('base64')!==input.SessionLog) return;
+      if (input.LogCompressed && !bytes.subarray(0,3).equals(Buffer.from('1f8b08','hex'))) return;
+      attachments.push({filename:input.LogCompressed?'session.log.gz':'session.log',
+        'mime-type':input.LogCompressed?'application/gzip':'text/plain',data:input.SessionLog});
+    } else if (Log) attachments.push(file('session.log','text/plain',Log));
+  }
   if (Screenshot != null) {
     if (typeof Screenshot !== 'string') return;
     const b=Buffer.from(Screenshot,'base64');
@@ -119,9 +166,13 @@ export function bridge(config) {
         reason=error.name==='TimeoutError'?'timeout':'transport_or_json';
       }
       const ref=Number.isSafeInteger(id)?id:'unknown';
-      console.info('ExamUrFU ticket',ref,'expected',expected.length,'log',expected.some(f=>f.filename==='session.log'),
+      const log=expected.find(f=>f.filename.startsWith('session.log'));
+      const logBytes=log?Buffer.byteLength(log.data,'base64'):0;
+      const archive=expected.find(f=>f.filename==='ExamUrFU-diagnostics.zip');
+      const archiveBytes=archive?Buffer.byteLength(archive.data,'base64'):0;
+      console.info('ExamUrFU ticket',ref,'expected',expected.length,'log_bytes',logBytes,'archive_bytes',archiveBytes,
         'email_files',uploaded?'confirmed':reason);
-      end(201,{Number:String(number),AttachmentsSaved:uploaded});
+      end(201,{Number:String(number),AttachmentsSaved:uploaded,...(archive?{ArchiveBytes:uploaded?archiveBytes:0}:{LogBytes:uploaded?logBytes:0})});
     }catch{end(502);}finally{active--;}
   });
 }

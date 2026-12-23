@@ -28,7 +28,7 @@ location = /bridges/examurfu/tickets {
     limit_except POST { deny all; }
     limit_req zone=exam_help burst=5 nodelay;
     limit_req_status 429;
-    client_max_body_size 7m;
+    client_max_body_size 18m;
     proxy_read_timeout 30s;
     proxy_pass http://support-examurfu-bridge:8080;
 }
@@ -63,3 +63,9 @@ Preserve the full request paths. Keep the internal Zammad outbound webhook priva
 Set EXAMURFU_SUPPORT_EMAIL to the outgoing address assigned to the ticket group (default courses.openedu@urfu.ru). Recreate only the bridge with docker compose --profile examurfu up -d --no-deps --force-recreate examurfu-bridge. No Caddy or desktop changes are required for email routing.
 
 New tickets use email / Customer, with the supplied address in From and Reply-To. The address is self-declared, not authenticated by inbound SMTP. Only the server chooses To. Files are visible to anyone allowed to read the customer article. Review customer organization sharing, verify the reply address and exclude sensitive content from screenshots. Check automatic reply triggers before rollout. Existing web articles stay unchanged. Test with a controlled mailbox, click Reply on the first article and verify To, outgoing From, delivery and threading. If Reply is missing, verify the group email channel, operator permissions and that the operator is distinct from the ticket customer.
+
+## ZIP rollout
+
+Deploy the bridge before upgrading clients. Updated agents send a base64 Archive containing session.log and diagnostics.txt in ExamUrFU-diagnostics.zip. A selected screenshot remains a separate image. The bridge checks the expected Go ZIP layout and declared sizes without extracting content. Treat archives as untrusted. Legacy clients retain separate log support. Do not retry an uncertain submission automatically.
+
+Allow 18 MiB HTTP requests at the edge for an 8 MiB ZIP and optional 5 MiB screenshot after base64 encoding. Check Zammad attachment policy. Verify archive_bytes and email_files confirmed together. ArchiveBytes confirms stored size, not successful extraction. In staging unzip the archive and check diagnostics.txt for log status. The archive is unencrypted and visible to customers with access to the ticket. Review sharing and retention.
