@@ -24,9 +24,27 @@ export function ticket(input, config) {
     request: {title:'ExamUrFU — поддержка',group_id:Number(config.ZAMMAD_GROUP_ID),
       customer_id:'guess:'+Email,
       article:{type:'web',sender:'Customer',internal:false,content_type:'text/plain',body:Message}},
-    note:{type:'note',sender:'Agent',internal:true,content_type:'text/plain',
+    note:{subject:'ExamUrFU — диагностика',type:'note',internal:true,content_type:'text/plain',
       body:'ExamUrFU · Диагностика. Почта указана пользователем без подтверждения.',attachments}
   };
+}
+
+// Never log the upstream body: it may echo ticket contents or credentials.
+async function logRejection(response, operation, group) {
+  const requestId=response.headers.get('x-request-id') || '';
+  const id=/^[a-zA-Z0-9_-]{1,100}$/.test(requestId)?requestId:'-';
+  let reason='unknown';
+  try {
+    const {error}=await response.json();
+    if(typeof error==='string'){
+      const categories=[
+        [/csrf/i,'csrf'],[/token/i,'token'],[/ticket[.]agent/i,'ticket.agent'],
+        [/group/i,'group'],[/permission|authorized|access denied/i,'access']
+      ];
+      reason=categories.find(([pattern])=>pattern.test(error))?.[1] || reason;
+    }
+  } catch { /* non-JSON upstream response */ }
+  console.error('Zammad HTTP',response.status,operation,'group='+group,'request_id='+id,'hint='+reason);
 }
 
 export function bridge(config) {
@@ -57,20 +75,35 @@ export function bridge(config) {
         headers:{Authorization:'Token token='+config.ZAMMAD_TOKEN,'Content-Type':'application/json'},
         body:JSON.stringify(data)});
       const response=await post(base,payload.request,17000);
-      if(!response.ok){console.error('Zammad HTTP',response.status);return end(502);}
-      const {id,number}=await response.json();
+      if(!response.ok){await logRejection(response,'create_ticket',config.ZAMMAD_GROUP_ID);return end(502);}
+      const {id:rawId,number}=await response.json();
+      const id=typeof rawId==='string' && /^[1-9][0-9]*$/.test(rawId)?Number(rawId):rawId;
       if(!number)return end(502);
       // Never retry ticket creation if the secondary upload fails.
       let uploaded=false;
+      const expected=payload.note.attachments;
+      let reason='invalid_ticket_id';
       try {
         if(Number.isSafeInteger(id) && id>0){
           const note=await post(new URL('/api/v1/ticket_articles',base),
             {...payload.note,ticket_id:id},10000);
-          uploaded=note.ok;
-          await note.body?.cancel();
+          if (!note.ok) {
+            reason='http_'+note.status;
+            await logRejection(note,'attach_note',config.ZAMMAD_GROUP_ID);
+          } else {
+            const article=await note.json();
+            reason='unconfirmed_files';
+            uploaded=article.internal===true && Number(article.ticket_id)===id &&
+              Array.isArray(article.attachments) && expected.every(f=>
+                article.attachments.some(a=>a.filename===f.filename && Number(a.size)>0));
+          }
         }
-      } catch { /* The customer request already exists. */ }
-      if(!uploaded) console.error('ExamUrFU private upload failed for ticket',id);
+      } catch (error) {
+        reason=error.name==='TimeoutError'?'timeout':'transport_or_json';
+      }
+      const ref=Number.isSafeInteger(id)?id:'unknown';
+      console.info('ExamUrFU ticket',ref,'expected',expected.length,'log',Boolean(payload.note.attachments.some(f=>f.filename==='session.log')),
+        'private_files',uploaded?'confirmed':reason);
       end(201,{Number:String(number),AttachmentsSaved:uploaded});
     }catch{end(502);}finally{active--;}
   });

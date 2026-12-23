@@ -41,7 +41,19 @@ Validate nginx configuration and reload after starting the container. A POST of 
 1. Enable the REST API token access under System > API. Issue a token for the dedicated agent with ticket.agent. Remove the obsolete EXAMURFU_CUSTOMER_ID.
 2. Connect the support mailbox under Channels > Email. Test outgoing SMTP and incoming mail. Select that email as the sending address under Manage > Groups for the group identified by EXAMURFU_GROUP_ID. Give operators permission to reply.
 3. POST /api/v1/tickets uses customer_id guess:<email> for native lookup or creation. The description becomes a public Customer web article. The address is self-reported. Do not treat it as verified identity. Review organization sharing and auto-response rules before launch.
-4. A separate internal Agent note holds all attachments. If this fails, the bridge logs the ticket ID and returns 201 with AttachmentsSaved=false to prevent duplicate tickets. The current agent shows only the ticket number.
+4. A separate internal Agent note holds all attachments. If this fails, the bridge logs the ticket ID and returns 201 with AttachmentsSaved=false to prevent duplicate tickets. The agent shows a partial delivery warning. Check private_files in bridge logs. Only confirmed nonempty files on the internal article count as saved. A missing log flag means the submitted event timeline was empty.
 5. In staging submit twice with a fresh test address. Verify the same customer on both tickets, then test an existing address. Use a public email reply to the customer, verify the prefilled To, send, check delivery and threading. Internal notes do not send mail. No extra webhook is required. Existing technical-customer tickets need reassignment.
 
 The public endpoint accepts untrusted input. Global limits are six in flight and 60 requests per minute per process. Screenshot checks cover size and magic bytes only. Scan attachments before opening them. Do not log request bodies. A timeout after creation can leave a ticket even if the client did not receive its number. Check for duplicates before retrying. To roll back remove the public route first and stop the examurfu-bridge service.
+
+## Recovery after a platform Caddy regeneration
+
+The generated support_help_openedu_urfu_ru.caddy can lose manual overrides. For a site with a bare reverse_proxy fallback, insert these directives immediately before it, in the same site block. Use this instead of a separate handle block.
+
+```caddyfile
+    reverse_proxy /bridges/vk/callback support-vk-bridge:8080
+    reverse_proxy /bridges/vk/health support-vk-bridge:8080
+    reverse_proxy /bridges/examurfu/tickets support-examurfu-bridge:8080
+```
+
+Preserve the full request paths. Keep the internal Zammad outbound webhook private. Back up outside conf.d, validate the entire active Caddyfile and reload gracefully. Confirm VK callback delivery and an HTTP 400 for empty ExamUrFU JSON. Persist this in the platform generator or a supported per-site import and test a regeneration. Changes in this repository alone cannot persist an external generated file.

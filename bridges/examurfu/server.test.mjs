@@ -19,13 +19,15 @@ test('intake with a fake Zammad',async t=>{
     if(req.url==='/api/v1/tickets'){
       assert.equal(data.customer_id,'guess:a@example.org');
       assert.deepEqual(data.article,{type:'web',sender:'Customer',internal:false,content_type:'text/plain',body:'help'});
-      return res.end('{"id":42,"number":"78"}');
+      return res.end('{"id":"42","number":"78"}');
     }
     assert.equal(req.url,'/api/v1/ticket_articles');
     assert.equal(data.ticket_id,42);
     assert.equal(data.internal,true);
     assert.equal(data.attachments.length,3);
-    res.writeHead(calls===2?201:500).end('{}');
+    res.writeHead(calls===4?500:201).end(JSON.stringify({
+      ticket_id:42,internal:true,attachments:calls===2?data.attachments.map(f=>({filename:f.filename,size:'10'})):[]
+    }));
   }));
   const url=await listen(bridge({ZAMMAD_URL,ZAMMAD_TOKEN:'test',ZAMMAD_GROUP_ID:1}));
   const send=data=>fetch(url+'/bridges/examurfu/tickets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -34,5 +36,20 @@ test('intake with a fake Zammad',async t=>{
   assert.equal((await send({...sample,Screenshot:'bad'})).status,400);
   assert.deepEqual(await (await send(sample)).json(),{Number:'78',AttachmentsSaved:true});
   assert.deepEqual(await (await send(sample)).json(),{Number:'78',AttachmentsSaved:false});
-  assert.equal(calls,4);
+  assert.deepEqual(await (await send(sample)).json(),{Number:'78',AttachmentsSaved:false});
+  assert.equal(calls,6);
+});
+
+test('403 is correlated without exposing upstream details',async t=>{
+  const log=t.mock.method(console,'error',()=>{});
+  t.mock.method(globalThis,'fetch',async()=>Response.json({error:'Invalid token PRIVATE'},
+    {status:403,headers:{'x-request-id':'req-123'}}));
+  const server=bridge({ZAMMAD_URL:'http://localhost',ZAMMAD_TOKEN:'PRIVATE',ZAMMAD_GROUP_ID:7});
+  const body=Buffer.from(JSON.stringify({Email:'a@example.org',Message:'help',Diagnostics:'OS',Log:''}));
+  const req={method:'POST',url:'/bridges/examurfu/tickets',headers:{'content-type':'application/json'},
+    async *[Symbol.asyncIterator](){yield body;}};
+  let status;
+  await server.listeners('request')[0](req,{writeHead(code){status=code;return this;},end(){}});
+  assert.equal(status,502);
+  assert.deepEqual(log.mock.calls[0].arguments,['Zammad HTTP',403,'create_ticket','group=7','request_id=req-123','hint=token']);
 });
