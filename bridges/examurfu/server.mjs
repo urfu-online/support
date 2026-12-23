@@ -37,9 +37,7 @@ export function ticket(input, config) {
       customer_id:'guess:'+Email,
       article:{type:'email',sender:'Customer',internal:false,
         from:Email,to:mailbox,reply_to:Email,subject:'ExamUrFU — поддержка',
-        content_type:'text/plain',body:Message}},
-    note:{subject:'ExamUrFU — диагностика',type:'note',internal:true,content_type:'text/plain',
-      body:'ExamUrFU · Диагностика. Почта указана пользователем без подтверждения.',attachments}
+        content_type:'text/plain',body:Message,attachments}}
   };
 }
 
@@ -94,31 +92,35 @@ export function bridge(config) {
       const {id:rawId,number}=await response.json();
       const id=typeof rawId==='string' && /^[1-9][0-9]*$/.test(rawId)?Number(rawId):rawId;
       if(!number)return end(502);
-      // Never retry ticket creation if the secondary upload fails.
+      // Verify the inbound email without creating a second article or retrying the POST.
       let uploaded=false;
-      const expected=payload.note.attachments;
+      const expected=payload.request.article.attachments;
       let reason='invalid_ticket_id';
       try {
         if(Number.isSafeInteger(id) && id>0){
-          const note=await post(new URL('/api/v1/ticket_articles',base),
-            {...payload.note,ticket_id:id},10000);
-          if (!note.ok) {
-            reason='http_'+note.status;
-            await logRejection(note,'attach_note',config.ZAMMAD_GROUP_ID);
+          const check=await fetch(new URL('/api/v1/ticket_articles/by_ticket/'+id,base),{
+            redirect:'error',signal:AbortSignal.timeout(7000),
+            headers:{Authorization:'Token token='+config.ZAMMAD_TOKEN}
+          });
+          if(!check.ok){
+            reason='verify_http_'+check.status;
+            await logRejection(check,'verify_email',config.ZAMMAD_GROUP_ID);
           } else {
-            const article=await note.json();
+            const articles=await check.json();
             reason='unconfirmed_files';
-            uploaded=article.internal===true && Number(article.ticket_id)===id &&
-              Array.isArray(article.attachments) && expected.every(f=>
-                article.attachments.some(a=>a.filename===f.filename && Number(a.size)>0));
+            const email=Array.isArray(articles) && articles.find(a=>
+              Number(a.ticket_id)===id && a.type==='email' && a.sender==='Customer' && a.internal===false);
+            uploaded=Array.isArray(email?.attachments) && expected.every(f=>
+              email.attachments.some(a=>a.filename===f.filename &&
+                Number(a.size)===Buffer.byteLength(f.data,'base64')));
           }
         }
       } catch (error) {
         reason=error.name==='TimeoutError'?'timeout':'transport_or_json';
       }
       const ref=Number.isSafeInteger(id)?id:'unknown';
-      console.info('ExamUrFU ticket',ref,'expected',expected.length,'log',Boolean(payload.note.attachments.some(f=>f.filename==='session.log')),
-        'private_files',uploaded?'confirmed':reason);
+      console.info('ExamUrFU ticket',ref,'expected',expected.length,'log',expected.some(f=>f.filename==='session.log'),
+        'email_files',uploaded?'confirmed':reason);
       end(201,{Number:String(number),AttachmentsSaved:uploaded});
     }catch{end(502);}finally{active--;}
   });

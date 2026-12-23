@@ -15,19 +15,24 @@ test('intake with a fake Zammad',async t=>{
     assert.equal(req.headers.authorization,'Token token=test');
     let body='';
     for await(const part of req)body+=part;
-    const data=JSON.parse(body);
+
     if(req.url==='/api/v1/tickets'){
+      assert.equal(req.method,'POST');
+      const data=JSON.parse(body);
+      const files=data.article.attachments;
+      assert.deepEqual(files.map(f=>f.filename),['diagnostics.txt','session.log','screen.png']);
+      assert.deepEqual(files.map(f=>f.data),['T1M=','bGF1bmNo','iVBORw0KGgo=']);
       assert.equal(data.customer_id,'guess:a@example.org');
-      assert.deepEqual(data.article,{type:'email',sender:'Customer',internal:false,from:'a@example.org',to:'courses.openedu@urfu.ru',reply_to:'a@example.org',subject:'ExamUrFU — поддержка',content_type:'text/plain',body:'help'});
+      assert.deepEqual(data.article,{type:'email',sender:'Customer',internal:false,from:'a@example.org',to:'courses.openedu@urfu.ru',reply_to:'a@example.org',subject:'ExamUrFU — поддержка',content_type:'text/plain',body:'help',attachments:files});
       return res.end('{"id":"42","number":"78"}');
     }
-    assert.equal(req.url,'/api/v1/ticket_articles');
-    assert.equal(data.ticket_id,42);
-    assert.equal(data.internal,true);
-    assert.equal(data.attachments.length,3);
-    res.writeHead(calls===4?500:201).end(JSON.stringify({
-      ticket_id:42,internal:true,attachments:calls===2?data.attachments.map(f=>({filename:f.filename,size:'10'})):[]
-    }));
+    assert.equal(req.method,'GET');
+    assert.equal(req.url,'/api/v1/ticket_articles/by_ticket/42');
+    const files=[{filename:'diagnostics.txt',size:'2'},{filename:'session.log',size:6},{filename:'screen.png',size:'8'}];
+    res.writeHead(calls===4?500:200).end(JSON.stringify([
+      {ticket_id:42,type:'email',sender:'Customer',internal:false,attachments:calls===2?files:[]},
+      {ticket_id:42,type:'note',sender:'Agent',internal:true,attachments:files}
+    ]));
   }));
   const url=await listen(bridge({ZAMMAD_URL,ZAMMAD_TOKEN:'test',ZAMMAD_GROUP_ID:1}));
   const send=data=>fetch(url+'/bridges/examurfu/tickets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -65,8 +70,8 @@ test('incoming mail has one reply address and fixed server recipient',()=>{
   assert.equal(request.article.to,config.EXAMURFU_SUPPORT_EMAIL);
   assert.equal(request.article.sender,'Customer');
   assert.equal(request.article.cc,undefined);
-  assert.equal(request.article.attachments,undefined);
-  assert.equal(note.internal,true);
+  assert.deepEqual(request.article.attachments.map(f=>f.filename),['diagnostics.txt']);
+  assert.equal(note,undefined);
   for(const Email of ['a@example.org\r\nBcc:b@example.org','a@example.org,b@example.org',
     'SUPPORT@example.org','Name <a@example.org>','a@example.org\0']){
     assert.equal(ticket({...data,Email},config),undefined);
