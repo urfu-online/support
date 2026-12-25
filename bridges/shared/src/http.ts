@@ -1,5 +1,5 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
-import type { BridgeAttachment, BridgeConfig, OutboundPayload } from './types.js';
+import type { BridgeAttachment, BridgeChannel, BridgeConfig, OutboundPayload } from './types.js';
 import type { SessionStore } from './store.js';
 import type { ZammadClient } from './zammad.js';
 
@@ -132,10 +132,9 @@ export function createBridgeApp(params: {
     }
   };
 
-  app.post(`${prefix}/internal/zammad-outbound`, outboundHandler);
-  if (prefix) {
-    app.post('/internal/zammad-outbound', outboundHandler);
-  }
+  // Outbound-эндпоинт доступен только по голому пути внутри platform_network;
+  // публичный префикс /bridges/<channel>/* его не проксирует.
+  app.post('/internal/zammad-outbound', outboundHandler);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     console.error(`[${params.config.channel}] unhandled`, err);
@@ -143,6 +142,49 @@ export function createBridgeApp(params: {
   });
 
   return app;
+}
+
+/**
+ * Приложение для незаконфигурированного моста: процесс живёт, health и все
+ * запросы отвечают 503 с перечнем недостающих ENV (без значений секретов).
+ * Так отсутствие токена канала не превращается в crash-loop контейнера.
+ */
+export function createNotConfiguredApp(params: {
+  channel: BridgeChannel;
+  missing: string[];
+  pathPrefix?: string;
+}): Express {
+  const app = express();
+  app.disable('x-powered-by');
+  const prefix = normalizePrefix(params.pathPrefix ?? '');
+  const respond = (_req: Request, res: Response) => {
+    res.status(503).json({
+      ok: false,
+      channel: params.channel,
+      error: 'not_configured',
+      missing: params.missing,
+    });
+  };
+  app.get(`${prefix}/health`, respond);
+  if (prefix) {
+    app.get('/health', respond);
+  }
+  app.use(respond);
+  return app;
+}
+
+export function startNotConfiguredBridge(params: {
+  channel: BridgeChannel;
+  missing: string[];
+  port: number;
+  pathPrefix?: string;
+}): void {
+  const app = createNotConfiguredApp(params);
+  app.listen(params.port, () => {
+    console.error(
+      `[${params.channel}] bridge disabled: missing required env: ${params.missing.join(', ')}`,
+    );
+  });
 }
 
 function normalizePrefix(prefix: string): string {

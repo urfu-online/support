@@ -1,12 +1,16 @@
 import {
+  BridgeConfigError,
   createBridgeApp,
   downloadUrl,
   InboundTicketService,
   loadBridgeConfig,
+  requireEnv,
   SessionStore,
+  startNotConfiguredBridge,
   stripHtml,
   ZammadClient,
   type BridgeAttachment,
+  type BridgeConfig,
 } from '@support/bridge-shared';
 
 const VK_API = (process.env.VK_API_BASE ?? 'https://api.vk.com/method').replace(/\/$/, '');
@@ -214,15 +218,30 @@ async function extractVkAttachments(
 }
 
 async function main(): Promise<void> {
-  const config = loadBridgeConfig('vk');
-  const token = process.env.VK_GROUP_TOKEN;
-  const confirmation = process.env.VK_CONFIRMATION;
+  let config: BridgeConfig;
+  let token: string;
+  let confirmation: string;
+  let groupId: string;
+  try {
+    config = loadBridgeConfig('vk');
+    ({
+      VK_GROUP_TOKEN: token,
+      VK_CONFIRMATION: confirmation,
+      VK_GROUP_ID: groupId,
+    } = requireEnv('VK_GROUP_TOKEN', 'VK_CONFIRMATION', 'VK_GROUP_ID'));
+  } catch (error) {
+    if (error instanceof BridgeConfigError) {
+      startNotConfiguredBridge({
+        channel: 'vk',
+        missing: error.missing,
+        port: Number(process.env.PORT ?? '8080'),
+        pathPrefix: process.env.HTTP_PATH_PREFIX ?? '/bridges/vk',
+      });
+      return;
+    }
+    throw error;
+  }
   const secret = process.env.VK_CALLBACK_SECRET ?? '';
-  const groupId = process.env.VK_GROUP_ID;
-
-  if (!token) throw new Error('Missing VK_GROUP_TOKEN');
-  if (!confirmation) throw new Error('Missing VK_CONFIRMATION');
-  if (!groupId) throw new Error('Missing VK_GROUP_ID');
 
   const vk = new VkClient(token, groupId);
   const zammad = new ZammadClient(config.zammadUrl, config.zammadToken);
