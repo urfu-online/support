@@ -141,8 +141,9 @@ Client Scopes → zammad-help → Add Mapper
 ```bash
 cd /apps/services/public/support
 
-# Запустить в фоновом режиме
+# Запустить в фоновом режиме (ядро Zammad + мосты Max/VK/ExamUrFU)
 docker compose up -d
+# Telegram при необходимости: docker compose --profile telegram up -d
 
 # Проверить статус
 docker compose ps
@@ -294,6 +295,7 @@ curl -s http://prometheus:9090/api/v1/query?query=up{service="support"}
 
 - [ ] `https://help.openedu.urfu.ru` доступен
 - [ ] `https://help.urfu.online` доступен
+- [ ] Маршруты `/bridges/{max,vk}/*` отвечают через платформенный Caddy (`/health` → 200)
 - [ ] SSO через Keycloak работает
 - [ ] Email получаются и отправляются
 - [ ] Health check проходит
