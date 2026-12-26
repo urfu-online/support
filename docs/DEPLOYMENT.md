@@ -296,7 +296,7 @@ curl -s http://prometheus:9090/api/v1/query?query=up{service="support"}
 - [ ] `https://help.openedu.urfu.ru` доступен
 - [ ] `https://help.urfu.online` доступен
 - [ ] `GET /bridges/vk/health` → 200; `GET /bridges/max/health` → 200 при заданном `MAX_BOT_TOKEN`, иначе 503 `not_configured`
-- [ ] `POST https://help.openedu.urfu.ru/bridges/examurfu/tickets` с `{}` → 400
+- [ ] `POST https://help.openedu.urfu.ru/bridges/examurfu/tickets` с `{}` → 400 при заданном `EXAMURFU_ZAMMAD_TOKEN`, иначе 503 `not_configured`
 - [ ] SSO через Keycloak работает
 - [ ] Email получаются и отправляются
 - [ ] Health check проходит
