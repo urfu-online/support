@@ -210,7 +210,7 @@ services:
   # Elasticsearch - полнотекстовый поиск и отчёты
   # =============================================================================
   elasticsearch:
-    image: elasticsearch:8.11.0
+    image: elasticsearch:8.17.0  # Zammad 7 requires 8.15 <= ES < 10
     container_name: support-elasticsearch
     restart: unless-stopped
     environment:

@@ -347,7 +347,7 @@ ops restart support
 trivy image zammad/zammad:latest
 trivy image postgres:15
 trivy image redis:7-alpine
-trivy image elasticsearch:8.11.0
+trivy image elasticsearch:8.17.0
 ```
 
 ---
