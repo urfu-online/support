@@ -1,6 +1,6 @@
 # ExamUrFU intake
 
-The ExamUrFU bridge is an ordinary compose service (no profile) and starts with the support stack. Create a restricted support group with an outgoing email channel, a dedicated API agent with ticket.agent and create/read/change permission for that group. Put EXAMURFU_ZAMMAD_TOKEN and EXAMURFU_GROUP_ID in the private support .env. Set ZAMMAD_URL to the existing internal Zammad base URL. Never embed credentials in the client.
+The ExamUrFU bridge is an ordinary compose service (no profile) and starts with the support stack. Create a restricted support group with an outgoing email channel, a dedicated API agent with ticket.agent and create/read/change permission for that group. Put EXAMURFU_ZAMMAD_TOKEN and EXAMURFU_GROUP_ID in the private support .env. Set ZAMMAD_URL to the existing internal Zammad base URL. Never embed credentials in the client. If required config is missing (e.g. empty EXAMURFU_ZAMMAD_TOKEN), the bridge stays up in not-configured mode and answers `503` with the `missing` list on `/health` and requests instead of crash-looping; set the variables and recreate the bridge.
 
 ```bash
 node --test bridges/examurfu/server.test.mjs

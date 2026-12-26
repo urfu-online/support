@@ -295,7 +295,7 @@ curl -s http://prometheus:9090/api/v1/query?query=up{service="support"}
 
 - [ ] `https://help.openedu.urfu.ru` доступен
 - [ ] `https://help.urfu.online` доступен
-- [ ] Маршруты `/bridges/{max,vk}/*` отвечают через платформенный Caddy (`/health` → 200)
+- [ ] `GET /bridges/vk/health` → 200; `GET /bridges/max/health` → 200 при заданном `MAX_BOT_TOKEN`, иначе 503 `not_configured`
 - [ ] `POST https://help.openedu.urfu.ru/bridges/examurfu/tickets` с `{}` → 400
 - [ ] SSO через Keycloak работает
 - [ ] Email получаются и отправляются
