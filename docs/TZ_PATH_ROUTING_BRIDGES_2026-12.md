@@ -260,7 +260,7 @@ docker compose -f services/public/support/docker-compose.yml ps
 
 - `docker logs platform-master --tail 50` — нет warning'ов про unknown route
   type, манифест support обнаружен;
-- `curl -s http://localhost:8001/healthz`;
+- `docker exec platform-master curl -s http://127.0.0.1:8000/healthz` (master больше не публикует 8001 на хост);
 - в `_core/caddy/conf.d/support_help_openedu_urfu_ru.caddy` — три `handle /bridges/*`;
 - `curl -sS https://help.openedu.urfu.ru/bridges/vk/health` и `/bridges/max/health` → мосты;
 - `POST /bridges/examurfu/tickets` с `{}` → 400;

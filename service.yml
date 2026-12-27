@@ -50,7 +50,7 @@ resources:
 backup:
   enabled: true
   schedule: "0 2 * * *"
-  retention: 7
+  retention_days: 7
   paths:
     - ./data/zammad
   databases:
