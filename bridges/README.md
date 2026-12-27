@@ -14,7 +14,8 @@ bridges/
 Сборка (из корня `support`):
 
 ```bash
-docker compose --profile max build max-bridge
-docker compose --profile vk build vk-bridge
+docker compose build max-bridge vk-bridge
 docker compose --profile telegram build telegram-bridge
 ```
+
+ExamUrFU использует готовый образ `node:22-alpine` и смонтированный `server.mjs` — сборка не требуется.

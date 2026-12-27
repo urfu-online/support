@@ -1,13 +1,17 @@
 import express from 'express';
 import {
+  BridgeConfigError,
   createBridgeApp,
   downloadUrl,
   InboundTicketService,
   loadBridgeConfig,
+  requireEnv,
   SessionStore,
+  startNotConfiguredBridge,
   stripHtml,
   ZammadClient,
   type BridgeAttachment,
+  type BridgeConfig,
 } from '@support/bridge-shared';
 
 /** Актуальный API MAX (platform-api устарел). */
@@ -262,9 +266,23 @@ async function extractAttachments(update: Record<string, unknown>, max: MaxClien
 }
 
 async function main(): Promise<void> {
-  const config = loadBridgeConfig('max');
-  const token = process.env.MAX_BOT_TOKEN;
-  if (!token) throw new Error('Missing MAX_BOT_TOKEN');
+  let config: BridgeConfig;
+  let token: string;
+  try {
+    config = loadBridgeConfig('max');
+    ({ MAX_BOT_TOKEN: token } = requireEnv('MAX_BOT_TOKEN'));
+  } catch (error) {
+    if (error instanceof BridgeConfigError) {
+      startNotConfiguredBridge({
+        channel: 'max',
+        missing: error.missing,
+        port: Number(process.env.PORT ?? '8080'),
+        pathPrefix: process.env.HTTP_PATH_PREFIX ?? '/bridges/max',
+      });
+      return;
+    }
+    throw error;
+  }
 
   const webhookSecret = process.env.MAX_WEBHOOK_SECRET ?? '';
   const max = new MaxClient(token);

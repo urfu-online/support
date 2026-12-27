@@ -87,7 +87,7 @@ environment:
 1. Отключить нативный канал Telegram в Zammad (избежать дублей).
 2. Заполнить в `.env`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_PROXY`, `ZAMMAD_*`, `BRIDGE_*`.
 3. Поднять `telegram-bridge`.
-4. Настроить Zammad Webhook на `https://<host>/bridges/telegram/internal/zammad-outbound` для ответов агента.
+4. Настроить Zammad Webhook на `http://support-telegram-bridge:8080/internal/zammad-outbound` (внутри `platform_network`) для ответов агента.
 
 ## Вариант B (кратко)
 

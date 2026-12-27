@@ -25,7 +25,7 @@ Let me create the summary following the specified format.# Project Summary
 | zammad-worker | zammad/zammad:7 | 0.5 / 1Gi |
 | postgres | postgres:15-alpine | 0.5 / 1Gi |
 | redis | redis:7-alpine | 0.25 / 512Mi |
-| elasticsearch | elasticsearch:8.11.0 | 1.0 / 2Gi |
+| elasticsearch | elasticsearch:8.17.0 | 1.0 / 2Gi |
 
 **Итого**: 3.25 CPU / 6.5Gi RAM
 

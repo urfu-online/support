@@ -38,7 +38,6 @@ x-zammad-common: &zammad-common
 
 services:
   examurfu-bridge:
-    profiles: ["examurfu"]
     image: node:22-alpine
     container_name: support-examurfu-bridge
     restart: unless-stopped
@@ -211,7 +210,7 @@ services:
   # Elasticsearch - полнотекстовый поиск и отчёты
   # =============================================================================
   elasticsearch:
-    image: elasticsearch:8.11.0
+    image: elasticsearch:8.17.0  # Zammad 7 requires 8.15 <= ES < 10
     container_name: support-elasticsearch
     restart: unless-stopped
     environment:
@@ -246,11 +245,10 @@ services:
           cpus: '1.0'
 
   # =============================================================================
-  # Channel bridges (Max / VK / Telegram) — optional profiles
-  # Enable: docker compose --profile max --profile vk --profile telegram up -d
+  # Channel bridges (Max / VK) — start with the core stack (no profiles).
+  # Telegram remains optional under the "telegram" profile until S-01.
   # =============================================================================
   max-bridge:
-    profiles: ["max"]
     build:
       context: ./bridges
       dockerfile: max/Dockerfile
@@ -297,7 +295,6 @@ services:
           cpus: '0.25'
 
   vk-bridge:
-    profiles: ["vk"]
     build:
       context: ./bridges
       dockerfile: vk/Dockerfile

@@ -1,22 +1,34 @@
 import type { BridgeChannel, BridgeConfig } from './types.js';
 
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`Missing required env: ${name}`);
+export class BridgeConfigError extends Error {
+  constructor(public readonly missing: string[]) {
+    super(`Missing required env: ${missing.join(', ')}`);
+    this.name = 'BridgeConfigError';
   }
-  return value;
+}
+
+/** Проверяет наличие обязательных ENV и возвращает их значения. */
+export function requireEnv<K extends string>(...names: K[]): Record<K, string> {
+  const missing = names.filter((name) => !process.env[name]);
+  if (missing.length > 0) {
+    throw new BridgeConfigError(missing);
+  }
+  return Object.fromEntries(names.map((name) => [name, process.env[name] as string])) as Record<K, string>;
 }
 
 export function loadBridgeConfig(channel: BridgeChannel): BridgeConfig {
+  const { ZAMMAD_TOKEN: zammadToken, BRIDGE_OUTBOUND_SECRET: outboundSecret } = requireEnv(
+    'ZAMMAD_TOKEN',
+    'BRIDGE_OUTBOUND_SECRET',
+  );
   return {
     channel,
     port: Number(process.env.PORT ?? '8080'),
     zammadUrl: (process.env.ZAMMAD_URL ?? 'http://zammad-web:3000').replace(/\/$/, ''),
-    zammadToken: required('ZAMMAD_TOKEN'),
+    zammadToken,
     zammadGroupId: Number(process.env.ZAMMAD_GROUP_ID ?? '1'),
     redisUrl: process.env.REDIS_URL ?? 'redis://redis:6379',
-    outboundSecret: required('BRIDGE_OUTBOUND_SECRET'),
+    outboundSecret,
     ticketTitlePrefix: process.env.TICKET_TITLE_PREFIX ?? channel.toUpperCase(),
     endClosesTicket: (process.env.BRIDGE_END_CLOSES_TICKET ?? 'true').toLowerCase() !== 'false',
     goodbyeMessage:

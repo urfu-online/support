@@ -27,7 +27,7 @@
 | `zammad-worker` | `zammad/zammad:7` | Фоновые задачи (email, уведомления, отчёты) | 0.5 / 1Gi |
 | `postgres` | `postgres:15-alpine` | Основное хранилище данных | 0.5 / 1Gi |
 | `redis` | `redis:7-alpine` | Кэш, очереди, real-time уведомления | 0.25 / 512Mi |
-| `elasticsearch` | `elasticsearch:8.11.0` | Полнотекстовый поиск, отчёты | 1.0 / 2Gi |
+| `elasticsearch` | `elasticsearch:8.17.0` | Полнотекстовый поиск, отчёты | 1.0 / 2Gi |
 
 **Итого**: 3.25 CPU / 6.5Gi RAM
 

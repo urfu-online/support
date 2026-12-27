@@ -13,7 +13,7 @@ User → Max/VK webhook или Telegram long polling
      → bridge контейнер
      → Zammad REST (ticket + article)
      → агент отвечает в UI
-     → Zammad Webhook → bridge /internal/zammad-outbound
+     → Zammad Webhook → http://support-<channel>-bridge:8080/internal/zammad-outbound
      → sendMessage в мессенджер
 ```
 
@@ -51,31 +51,37 @@ Telegram-профиль в compose пока не дорабатываем.
 
 ## Запуск
 
-Профили Compose (ядро Zammad поднимается без них):
+Мосты Max, VK и ExamUrFU — обычные сервисы compose без `profiles`: `docker compose up -d --build` поднимает ядро Zammad и все три моста. Telegram остаётся опциональным под профилем `telegram`:
 
 ```bash
 cd /apps/services/public/support   # путь на проде
 
-# один или несколько каналов
-docker compose --profile max --profile vk --profile telegram up -d --build
+# ядро + Max/VK/ExamUrFU
+docker compose up -d --build
+
+# Telegram (если нужен) — отдельным профилем
+docker compose --profile telegram up -d --build
 ```
+
+Если обязательные переменные канала не заданы (например, пустой `MAX_BOT_TOKEN` или `EXAMURFU_ZAMMAD_TOKEN`), мост не падает в crash-loop: контейнер остаётся запущенным, `/health` и запросы отвечают `503` с перечнем недостающих ENV. У max/vk Docker-healthcheck такого моста показывает `unhealthy` — это ожидаемое состояние «не настроен»; отличать от деградации сконфигурированного моста по полю `missing` в ответе `/health` и строке `bridge disabled` в логах (при реальной деградации смотреть Redis/Zammad/сеть).
 
 Проверка health:
 
 ```bash
 curl -sS https://help.openedu.urfu.ru/bridges/max/health
 curl -sS https://help.openedu.urfu.ru/bridges/vk/health
-curl -sS https://help.openedu.urfu.ru/bridges/telegram/health
+# ExamUrFU health не под префиксом — проверяется внутри контейнера:
+docker compose exec examurfu-bridge node -e "fetch('http://127.0.0.1:8080/health').then(r=>console.log(r.status))"
 ```
 
-Маршруты `/bridges/*` должны уходить на контейнеры bridge (см. `service.yml`), не на `zammad-web`.
+Маршруты `/bridges/max/*`, `/bridges/vk/*`, `/bridges/examurfu/*` декларируются в `service.yml` (`routing[].type: path`) на домене `help.openedu.urfu.ru` и генерируются платформенным Caddy. Голый `/bridges/<channel>` без хвостового `/` под `handle /bridges/<channel>/*` не попадает и уходит в fallback на Zammad (редиректа нет).
 Нужен **HTTPS с доверенным сертификатом** (для Max обязательно).
 
 ## Max
 
 1. Создать бота в [MAX для партнёров](https://dev.max.ru/docs/chatbots/bots-coding/prepare), пройти модерацию, взять токен.
 2. В `.env`: `MAX_BOT_TOKEN`, `MAX_WEBHOOK_URL=https://help.openedu.urfu.ru/bridges/max/webhook`.
-3. `docker compose --profile max up -d --build`.
+3. Пересоздать мост после изменения `.env`: `docker compose up -d --build max-bridge`.
 4. При старте bridge пытается `POST /subscriptions`; при ошибке подпишите webhook вручную по [доке MAX](https://dev.max.ru/docs/chatbots/bots-coding/prepare).
 5. Написать боту в MAX → в Zammad появится тикет с префиксом `MAX:`.
 
@@ -85,7 +91,7 @@ curl -sS https://help.openedu.urfu.ru/bridges/telegram/health
 2. В `.env`: `VK_GROUP_TOKEN`, `VK_GROUP_ID`, `VK_CONFIRMATION`, опционально `VK_CALLBACK_SECRET`.
 3. URL Callback: `https://help.openedu.urfu.ru/bridges/vk/callback`.
 4. Событие: `message_new`.
-5. `docker compose --profile vk up -d --build`.
+5. Пересоздать мост после изменения `.env`: `docker compose up -d --build vk-bridge`.
 6. Сообщение в ЛС сообщества → тикет `VK:…`.
 
 ## Telegram (вариант C)
@@ -112,14 +118,14 @@ VPS abroad не обязателен: достаточно рабочего prox
 
 | Поле | Значение |
 | --- | --- |
-| Endpoint | `http://max-bridge:8080/bridges/max/internal/zammad-outbound` (внутри Docker) или публичный HTTPS URL |
+| Endpoint | `http://support-max-bridge:8080/internal/zammad-outbound` |
 | Method | POST |
 | Header | `X-Bridge-Secret: <BRIDGE_OUTBOUND_SECRET>` |
 | Trigger | Article created, sender Agent, not internal |
 
-Аналогично для VK (`vk-bridge`, `/bridges/vk/...`) и Telegram (`telegram-bridge`, `/bridges/telegram/...`).
+Аналогично для VK (`http://support-vk-bridge:8080/internal/zammad-outbound`) и Telegram (`http://support-telegram-bridge:8080/internal/zammad-outbound`, если профиль включён).
 
-Внутри `platform_network` удобнее слать на имя сервиса (`http://max-bridge:8080/...`), без выхода в интернет.
+Internal-эндпоинт доступен только по имени контейнера внутри `platform_network`, без выхода в интернет. Через публичный префикс `/bridges/<channel>/internal/zammad-outbound` он не проксируется (404). При обновлении с прежней версии обновите URL webhook'ов в Zammad: старый публичный путь больше не обслуживается.
 
 Payload должен содержать `ticket_id` (или `ticket.id`) и `article` с `body` / `sender` / `internal`.
 
@@ -138,10 +144,10 @@ Payload должен содержать `ticket_id` (или `ticket.id`) и `art
 - Размер вложений ограничен API мессенджера и `MAX_ATTACHMENT_MAX_BYTES` / `VK_ATTACHMENT_MAX_BYTES`.
 - После смены кода shared сначала: `cd bridges/shared && npm run build` (типы в `dist/`).
 
-## Ручная проверка сборки (локально)
+## Ручная проверка сборки и тестов (локально)
 
 ```bash
-cd bridges/shared && npm install && npm run build
+cd bridges/shared && npm install && npm test
 cd ../max && npm install && npm run build
 cd ../vk && npm install && npm run build
 cd ../telegram && npm install && npm run build

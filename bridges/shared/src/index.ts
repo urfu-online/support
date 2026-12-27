@@ -6,8 +6,15 @@ export type {
   InboundMessage,
   OutboundPayload,
 } from './types.js';
-export { loadBridgeConfig, isEndCommand } from './config.js';
+export { loadBridgeConfig, isEndCommand, requireEnv, BridgeConfigError } from './config.js';
 export { ZammadClient } from './zammad.js';
 export { SessionStore } from './store.js';
 export { InboundTicketService } from './inbound.js';
-export { createBridgeApp, stripHtml, downloadUrl, type SendToMessenger } from './http.js';
+export {
+  createBridgeApp,
+  createNotConfiguredApp,
+  startNotConfiguredBridge,
+  stripHtml,
+  downloadUrl,
+  type SendToMessenger,
+} from './http.js';

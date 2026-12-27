@@ -313,6 +313,18 @@ ops up support
 Полная пошаговая инструкция без потери данных: **[UPGRADE.md](./UPGRADE.md)**.
 
 Кратко: бэкап → пин конкретного тега образа (не плавающий `:7`) → `zammad-init` → `up -d` → проверки → при необходимости `zammad:searchindex:rebuild`. Откат — старый тег или restore из бэкапа.
+
+### Обновление Elasticsearch
+
+Zammad 7 требует Elasticsearch `>= 8.15.0` и `< 10` (в compose закреплён `elasticsearch:8.17.0`). Перед сменой тега сделайте бэкап `./data/elasticsearch` и БД. После смены образа:
+
+```bash
+docker compose up -d elasticsearch
+docker compose ps elasticsearch          # ожидается healthy (green/yellow)
+docker compose exec zammad-web zammad run rails runner "SearchIndexBackend.rebuild"  # полный reindex после смены версии ES
+```
+
+После reindex проверьте поиск в Zammad и логи `zammad-init`/`zammad-web`. Откат на предыдущий тег ES — только из бэкапа данных (обратный downgrade ES не штатный).
 ---
 
 ## Безопасность
@@ -347,7 +359,7 @@ ops restart support
 trivy image zammad/zammad:latest
 trivy image postgres:15
 trivy image redis:7-alpine
-trivy image elasticsearch:8.11.0
+trivy image elasticsearch:8.17.0
 ```
 
 ---

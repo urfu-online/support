@@ -106,11 +106,22 @@ async function logRejection(response, operation, group) {
   console.error('Zammad HTTP',response.status,operation,'group='+group,'request_id='+id,'hint='+reason);
 }
 
+function notConfigured(missing) {
+  console.error('ExamUrFU bridge disabled: missing required env: '+missing.join(', '));
+  return http.createServer({requestTimeout:30000},(_req,res)=>{
+    res.writeHead(503,{'Content-Type':'application/json'}).end(JSON.stringify({
+      ok:false,channel:'examurfu',error:'not_configured',missing}));
+  });
+}
+
 export function bridge(config) {
-  supportMailbox(config);
-  const base=new URL('/api/v1/tickets',config.ZAMMAD_URL);
-  if (!config.ZAMMAD_TOKEN || !/^[1-9]\d*$/.test(config.ZAMMAD_GROUP_ID))
-    throw Error('Configure Zammad token and group');
+  const missing=[];
+  if (!config.ZAMMAD_TOKEN) missing.push('EXAMURFU_ZAMMAD_TOKEN');
+  if (!/^[1-9]\d*$/.test(config.ZAMMAD_GROUP_ID)) missing.push('EXAMURFU_GROUP_ID');
+  try { supportMailbox(config); } catch { missing.push('EXAMURFU_SUPPORT_EMAIL'); }
+  let base;
+  try { base=new URL('/api/v1/tickets',config.ZAMMAD_URL); } catch { missing.push('ZAMMAD_URL'); }
+  if (missing.length) return notConfigured(missing);
   let active=0, remaining=60, reset=0;
   return http.createServer({requestTimeout:30000},async(req,res)=>{
     const end=(status,body={})=>res.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(body));

@@ -20,8 +20,21 @@ routing:
     domain: help.urfu.online
     internal_port: 3000
     container_name: support-zammad-web
-  # Only domain routes are supported by this platform.
-  # Keep VK, MAX, Telegram and ExamUrFU paths in the edge proxy.
+  - type: path
+    domain: help.openedu.urfu.ru
+    path: /bridges/max
+    internal_port: 8080
+    container_name: support-max-bridge
+  - type: path
+    domain: help.openedu.urfu.ru
+    path: /bridges/vk
+    internal_port: 8080
+    container_name: support-vk-bridge
+  - type: path
+    domain: help.openedu.urfu.ru
+    path: /bridges/examurfu
+    internal_port: 8080
+    container_name: support-examurfu-bridge
 
 health:
   enabled: true
@@ -37,7 +50,7 @@ resources:
 backup:
   enabled: true
   schedule: "0 2 * * *"
-  retention: 7
+  retention_days: 7
   paths:
     - ./data/zammad
   databases:

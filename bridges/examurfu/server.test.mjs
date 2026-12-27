@@ -59,7 +59,25 @@ test('403 is correlated without exposing upstream details',async t=>{
   assert.deepEqual(log.mock.calls[0].arguments,['Zammad HTTP',403,'create_ticket','group=7','request_id=req-123','hint=token']);
 });
 
-test('incoming mail has one reply address and fixed server recipient',()=>{
+test('missing config serves 503 not_configured instead of crash-loop',async t=>{
+  t.mock.method(console,'error',()=>{});
+  const server=bridge({});
+  server.listen(0,'127.0.0.1');
+  t.after(()=>server.close());
+  await new Promise(resolve=>server.once('listening',resolve));
+  const base='http://127.0.0.1:'+server.address().port;
+  for(const [method,path] of [['GET','/health'],['POST','/bridges/examurfu/tickets']]){
+    const response=await fetch(base+path,{method});
+    assert.equal(response.status,503);
+    assert.deepEqual(await response.json(),{
+      ok:false,channel:'examurfu',error:'not_configured',
+      missing:['EXAMURFU_ZAMMAD_TOKEN','EXAMURFU_GROUP_ID','ZAMMAD_URL']
+    });
+  }
+});
+
+test('incoming mail has one reply address and fixed server recipient',(t)=>{
+  t.mock.method(console,'error',()=>{});
   const config={EXAMURFU_SUPPORT_EMAIL:'support@example.org',ZAMMAD_GROUP_ID:3};
   const data={Email:'student+exam@example.org',Message:'test',Log:'',Diagnostics:'OS',
     to:'other@example.org',cc:'other@example.org',sender:'Agent'};
@@ -76,7 +94,16 @@ test('incoming mail has one reply address and fixed server recipient',()=>{
     'SUPPORT@example.org','Name <a@example.org>','a@example.org\0']){
     assert.equal(ticket({...data,Email},config),undefined);
   }
-  assert.throws(()=>bridge({...config,EXAMURFU_SUPPORT_EMAIL:'invalid'}),/SUPPORT_EMAIL/);
+  const invalidMailbox=bridge({...config,ZAMMAD_TOKEN:'test',ZAMMAD_URL:'http://localhost',
+    EXAMURFU_SUPPORT_EMAIL:'invalid'});
+  let disabledStatus;
+  let disabledBody;
+  invalidMailbox.listeners('request')[0]({method:'GET',url:'/health'},{
+    writeHead(status){disabledStatus=status;return this;},
+    end(body){disabledBody=JSON.parse(body);}
+  });
+  assert.equal(disabledStatus,503);
+  assert.deepEqual(disabledBody.missing,['EXAMURFU_SUPPORT_EMAIL']);
 });
 
 test('full log bytes survive encoding alongside screenshot and diagnostics',async()=>{
